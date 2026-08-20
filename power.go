@@ -3,8 +3,12 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"log"
 	"os/exec"
+	"runtime"
+	"sync"
 	"syscall"
 )
 
@@ -18,18 +22,94 @@ var (
 	setThreadExecutionState = kernel32.NewProc("SetThreadExecutionState")
 )
 
-// setAwake 呼叫 SetThreadExecutionState 防止系統睡眠。
-func setAwake(on bool) {
+// setThreadAwake 呼叫 SetThreadExecutionState 防止系統睡眠。
+// 呼叫端必須確保啟用與停止都在同一個 OS thread 執行。
+func setThreadAwake(on bool) error {
 	var flags uintptr
 	if on {
 		flags = esContinuous | esSystemRequired
 	} else {
 		flags = esContinuous
 	}
-	ret, _, _ := setThreadExecutionState.Call(flags)
+	ret, _, callErr := setThreadExecutionState.Call(flags)
 	if ret == 0 {
-		log.Println("[警告] SetThreadExecutionState 呼叫失敗")
+		if callErr != nil && callErr != syscall.Errno(0) {
+			return fmt.Errorf("SetThreadExecutionState 呼叫失敗: %w", callErr)
+		}
+		return errors.New("SetThreadExecutionState 呼叫失敗")
 	}
+	return nil
+}
+
+type awakeRequest struct {
+	on       bool
+	shutdown bool
+	result   chan error
+}
+
+// awakeController 將所有 execution state 呼叫集中在同一個 OS thread。
+type awakeController struct {
+	requests  chan awakeRequest
+	done      chan struct{}
+	closeOnce sync.Once
+	closeErr  error
+}
+
+func newAwakeController(setState func(bool) error) *awakeController {
+	c := &awakeController{
+		requests: make(chan awakeRequest),
+		done:     make(chan struct{}),
+	}
+	go c.run(setState)
+	return c
+}
+
+func (c *awakeController) run(setState func(bool) error) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	defer close(c.done)
+
+	enabled := false
+	for {
+		request := <-c.requests
+		if request.shutdown {
+			if enabled {
+				request.result <- setState(false)
+			} else {
+				request.result <- nil
+			}
+			return
+		}
+
+		err := setState(request.on)
+		if err == nil {
+			enabled = request.on
+		}
+		request.result <- err
+	}
+}
+
+func (c *awakeController) Set(on bool) error {
+	result := make(chan error, 1)
+	select {
+	case c.requests <- awakeRequest{on: on, result: result}:
+	case <-c.done:
+		return errors.New("防睡眠控制器已關閉")
+	}
+	return <-result
+}
+
+func (c *awakeController) Close() error {
+	c.closeOnce.Do(func() {
+		result := make(chan error, 1)
+		select {
+		case c.requests <- awakeRequest{shutdown: true, result: result}:
+			c.closeErr = <-result
+		case <-c.done:
+		}
+	})
+	<-c.done
+	return c.closeErr
 }
 
 // PowerProfile 描述一個電源設定檔。
@@ -59,11 +139,10 @@ const (
 )
 
 // setPowerSettings 執行 powercfg 命令套用指定電源設定檔。
-func setPowerSettings(profileID int) {
+func setPowerSettings(profileID int) error {
 	profile, ok := powerProfiles[profileID]
 	if !ok {
-		log.Printf("[警告] 未知電源設定檔 ID: %d", profileID)
-		return
+		return fmt.Errorf("未知電源設定檔 ID: %d", profileID)
 	}
 
 	cmds := [][]string{
@@ -76,19 +155,20 @@ func setPowerSettings(profileID int) {
 		{"powercfg", "/setactive", "SCHEME_CURRENT"},
 	}
 
-	failed := 0
+	var failures []error
 	for _, args := range cmds {
 		cmd := exec.Command(args[0], args[1:]...)
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 		if err := cmd.Run(); err != nil {
 			log.Printf("[警告] 命令失敗 %v: %v", args, err)
-			failed++
+			failures = append(failures, fmt.Errorf("%v: %w", args, err))
 		}
 	}
 
-	if failed > 0 {
-		log.Printf("[警告] 部分電源設定命令失敗（%d/%d）", failed, len(cmds))
-	} else {
-		log.Printf("[資訊] 已套用電源設定檔 [%s]：%s", profile.Name, profile.Desc)
+	if len(failures) > 0 {
+		return fmt.Errorf("部分電源設定命令失敗（%d/%d）: %w", len(failures), len(cmds), errors.Join(failures...))
 	}
+
+	log.Printf("[資訊] 已套用電源設定檔 [%s]：%s", profile.Name, profile.Desc)
+	return nil
 }

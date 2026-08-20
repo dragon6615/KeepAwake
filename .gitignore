@@ -23,3 +23,6 @@ vendor/
 .idea/
 .vscode/
 *.swp
+
+# Local build command notes
+build.txt
