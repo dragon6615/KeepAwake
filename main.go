@@ -10,7 +10,7 @@ import (
 	"github.com/getlantern/systray"
 )
 
-const appVersion = "v1.3"
+const appVersion = "v1.4"
 
 const defaultTooltip = "KeepAwake - 保持電腦清醒"
 
