@@ -63,7 +63,7 @@ go build -ldflags "-H windowsgui" -o KeepAwake.exe
 | **電源設定檔** | 子選單，切換兩種設定檔（見下方） |
 | ○ / ● 狀態列 | 顯示目前防睡眠狀態（不可點擊） |
 | **切換防睡眠** | 啟動 / 停止防睡眠功能 |
-| **開機自動啟動** | 勾選代表已啟用開機自啟 |
+| **開機自動啟動** | 勾選代表已啟用開機自啟；若標示「指向其他位置」，點一下移除舊項目，再點一下改為目前程式 |
 | **退出** | 停止防睡眠並結束程式 |
 
 ### 電源設定檔
@@ -87,6 +87,7 @@ KeepAwake/
 ├── power.go           # 核心防睡眠（SetThreadExecutionState）與 powercfg 電源設定檔
 ├── autostart.go       # 登錄檔開機自動啟動（HKCU\...\Run）
 ├── location.go        # 顯示、開啟及複製目前執行檔位置
+├── clipboard.go       # 以 Unicode 格式寫入剪貼簿
 ├── logging.go         # 寫入使用者 Local AppData 的執行記錄
 ├── icon.go            # 以 //go:embed 內嵌 app.ico
 ├── app.ico            # 系統匣圖示（💡 燈泡）

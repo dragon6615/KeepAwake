@@ -29,3 +29,11 @@ func TestCompactPathShortensMiddle(t *testing.T) {
 		t.Fatalf("compactPath() = %q, want trailing folders and file name", got)
 	}
 }
+
+func TestExplorerSelectCommandLineQuotesOnlyPath(t *testing.T) {
+	got := explorerSelectCommandLine(`C:\Program Files\KeepAwake\KeepAwake.exe`)
+	want := `explorer.exe /select,"C:\Program Files\KeepAwake\KeepAwake.exe"`
+	if got != want {
+		t.Fatalf("explorerSelectCommandLine() = %q, want %q", got, want)
+	}
+}

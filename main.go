@@ -100,9 +100,7 @@ func onReady() {
 
 	// 開機自動啟動
 	mAutostart := systray.AddMenuItem("開機自動啟動", "設定或取消開機自動啟動")
-	if isAutostartEnabled() {
-		mAutostart.Check()
-	}
+	refreshAutostartItem(mAutostart)
 
 	systray.AddSeparator()
 
@@ -145,17 +143,12 @@ func onReady() {
 				}
 
 			case <-mAutostart.ClickedCh:
-				current := isAutostartEnabled()
-				if err := setAutostart(!current); err != nil {
+				// 已啟用時（包含指向其他位置）點擊會移除，未啟用時則設為目前執行檔
+				err := setAutostart(getAutostartState() == autostartDisabled)
+				refreshAutostartItem(mAutostart)
+				if err != nil {
 					mAutostart.SetTitle("開機自動啟動（設定失敗）")
 					log.Printf("[警告] 變更開機自動啟動失敗: %v", err)
-				} else {
-					mAutostart.SetTitle("開機自動啟動")
-				}
-				if isAutostartEnabled() {
-					mAutostart.Check()
-				} else {
-					mAutostart.Uncheck()
 				}
 
 			case <-mQuit.ClickedCh:
@@ -169,6 +162,21 @@ func onReady() {
 
 func onExit() {
 	log.Println("[資訊] 程式退出")
+}
+
+// refreshAutostartItem 依登錄檔狀態更新選單的標題與勾選。
+func refreshAutostartItem(item *systray.MenuItem) {
+	switch getAutostartState() {
+	case autostartCurrent:
+		item.SetTitle("開機自動啟動")
+		item.Check()
+	case autostartOther:
+		item.SetTitle("開機自動啟動（指向其他位置）")
+		item.Check()
+	default:
+		item.SetTitle("開機自動啟動")
+		item.Uncheck()
+	}
 }
 
 func startNosleep(mStatus *systray.MenuItem) {

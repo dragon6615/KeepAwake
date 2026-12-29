@@ -12,24 +12,24 @@ func TestAutostartCommandQuotesPath(t *testing.T) {
 	}
 }
 
-func TestAutostartTargetsExecutable(t *testing.T) {
+func TestClassifyAutostart(t *testing.T) {
 	exePath := `C:\Tools\KeepAwake.exe`
 	tests := []struct {
 		name  string
 		value string
-		want  bool
+		want  autostartState
 	}{
-		{name: "quoted current path", value: `"C:\Tools\KeepAwake.exe"`, want: true},
-		{name: "legacy unquoted path", value: `C:\Tools\KeepAwake.exe`, want: true},
-		{name: "case insensitive", value: `"c:\tools\keepawake.EXE"`, want: true},
-		{name: "different path", value: `"D:\Apps\KeepAwake.exe"`, want: false},
-		{name: "empty value", value: "", want: false},
+		{name: "quoted current path", value: `"C:\Tools\KeepAwake.exe"`, want: autostartCurrent},
+		{name: "legacy unquoted path", value: `C:\Tools\KeepAwake.exe`, want: autostartCurrent},
+		{name: "case insensitive", value: `"c:\tools\keepawake.EXE"`, want: autostartCurrent},
+		{name: "different path", value: `"D:\Apps\KeepAwake.exe"`, want: autostartOther},
+		{name: "empty value", value: "", want: autostartDisabled},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := autostartTargetsExecutable(test.value, exePath); got != test.want {
-				t.Fatalf("autostartTargetsExecutable(%q, %q) = %v, want %v", test.value, exePath, got, test.want)
+			if got := classifyAutostart(test.value, exePath); got != test.want {
+				t.Fatalf("classifyAutostart(%q, %q) = %d, want %d", test.value, exePath, got, test.want)
 			}
 		})
 	}

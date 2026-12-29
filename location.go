@@ -68,20 +68,17 @@ func middleEllipsis(value string, maxLength int) string {
 	return string(runes[:prefixLength]) + "..." + string(runes[len(runes)-suffixLength:])
 }
 
-func openExecutableLocation(exePath string) error {
-	cmd := exec.Command("explorer.exe", "/select,"+exePath)
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("啟動檔案總管失敗: %w", err)
-	}
-	return nil
+// explorerSelectCommandLine 自行組出命令列：檔案總管只接受路徑部分加引號，
+// 不接受 Go 預設將整個 /select 參數加上引號的寫法。
+func explorerSelectCommandLine(exePath string) string {
+	return `explorer.exe /select,"` + exePath + `"`
 }
 
-func copyTextToClipboard(text string) error {
-	cmd := exec.Command("clip.exe")
-	cmd.Stdin = strings.NewReader(text)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("寫入剪貼簿失敗: %w", err)
+func openExecutableLocation(exePath string) error {
+	cmd := exec.Command("explorer.exe")
+	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: explorerSelectCommandLine(exePath)}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("啟動檔案總管失敗: %w", err)
 	}
 	return nil
 }
